@@ -1,0 +1,1356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>2026 Travel Timeline</title>
+
+  <!-- Leaflet 1.9.4 CDN -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <!-- Fonts: Inter & JetBrains Mono for tabular counters -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg-obsidian: #05070b;
+      --glass-bg: rgba(10, 14, 23, 0.62);
+      --glass-border: rgba(255, 255, 255, 0.11);
+      --text-primary: #f8fafc;
+      --text-secondary: rgba(226, 232, 240, 0.68);
+      --active-accent: #00f5ff;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-obsidian);
+      color: var(--text-primary);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* 9:16 Vertical Stage */
+    .stage-wrapper {
+      position: relative;
+      aspect-ratio: 9 / 16;
+      height: min(96vh, 920px);
+      max-width: 100vw;
+      max-height: 100vh;
+      border-radius: 28px;
+      overflow: hidden;
+      background: #070a10;
+      box-shadow:
+        0 30px 90px rgba(0, 0, 0, 0.85),
+        0 0 0 1px rgba(255, 255, 255, 0.08),
+        0 0 60px rgba(0, 245, 255, 0.06);
+    }
+
+    /* Edge-to-edge on mobile */
+    @media (max-width: 540px) {
+      .stage-wrapper {
+        width: 100vw;
+        height: 100dvh;
+        max-height: 100dvh;
+        aspect-ratio: auto;
+        border-radius: 0;
+        box-shadow: none;
+      }
+    }
+
+    /* Leaflet Map Container */
+    #map {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: #05070b;
+      z-index: 1;
+    }
+
+    /* Dark Cinematic Satellite Filter */
+    .leaflet-tile-pane {
+      filter: brightness(0.48) contrast(1.18) saturate(0.68) hue-rotate(-5deg);
+      will-change: transform;
+    }
+
+    .leaflet-overlay-pane svg {
+      overflow: visible;
+    }
+
+    /* Subtle Top & Bottom Vignettes for HUD Legibility */
+    .vignette-top,
+    .vignette-bottom {
+      position: absolute;
+      left: 0;
+      right: 0;
+      pointer-events: none;
+      z-index: 400;
+    }
+
+    .vignette-top {
+      top: 0;
+      height: 220px;
+      background: linear-gradient(
+        to bottom,
+        rgba(5, 7, 11, 0.90) 0%,
+        rgba(5, 7, 11, 0.55) 48%,
+        rgba(5, 7, 11, 0) 100%
+      );
+    }
+
+    .vignette-bottom {
+      bottom: 0;
+      height: 200px;
+      background: linear-gradient(
+        to top,
+        rgba(5, 7, 11, 0.92) 0%,
+        rgba(5, 7, 11, 0.56) 50%,
+        rgba(5, 7, 11, 0) 100%
+      );
+    }
+
+    /* Top Glassmorphic HUD */
+    .hud-top {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      z-index: 500;
+      background: var(--glass-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border);
+      border-radius: 20px;
+      padding: 14px 16px 16px;
+      overflow: hidden;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    .hud-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .hud-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+    }
+
+    .hud-date {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      padding: 4px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .hud-distance-wrap {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+
+    .hud-distance {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+      font-size: 34px;
+      font-weight: 700;
+      line-height: 1.05;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+      text-shadow: 0 0 22px color-mix(in srgb, var(--active-accent) 45%, transparent);
+      transition: text-shadow 0.35s ease;
+    }
+
+    .hud-unit {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--active-accent);
+      text-transform: lowercase;
+      transition: color 0.35s ease;
+    }
+
+    /* Thin Neon Progress Bar on Bottom Edge of Top HUD */
+    .progress-track {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 3px;
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--active-accent);
+      box-shadow: 0 0 12px var(--active-accent), 0 0 4px #ffffff;
+      transition: background-color 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    /* Bottom Glassmorphic HUD */
+    .hud-bottom {
+      position: absolute;
+      bottom: 18px;
+      left: 16px;
+      right: 16px;
+      z-index: 500;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .region-pill {
+      align-self: flex-start;
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border);
+      border-radius: 999px;
+      padding: 8px 14px;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+      max-width: 100%;
+    }
+
+    .region-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--active-accent);
+      box-shadow: 0 0 10px var(--active-accent), 0 0 18px var(--active-accent);
+      flex-shrink: 0;
+      animation: pulseDot 1.6s ease-in-out infinite;
+      transition: background-color 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.72; }
+    }
+
+    .region-name {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .controls-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hud-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border);
+      color: var(--text-primary);
+      font-family: 'Inter', sans-serif;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 9px 14px;
+      border-radius: 14px;
+      cursor: pointer;
+      transition: transform 0.15s ease, background 0.2s ease, border-color 0.2s ease;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+      user-select: none;
+    }
+
+    .hud-btn:hover {
+      background: rgba(20, 27, 42, 0.82);
+      border-color: rgba(255, 255, 255, 0.22);
+    }
+
+    .hud-btn:active {
+      transform: scale(0.95);
+    }
+
+    .hud-btn-primary {
+      border-color: color-mix(in srgb, var(--active-accent) 45%, rgba(255,255,255,0.12));
+    }
+
+    .hud-btn-icon {
+      padding: 9px 11px;
+    }
+
+    .hud-btn svg {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+    }
+
+    /* Toast Notification (replaces alert) */
+    .toast {
+      position: absolute;
+      top: 128px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-8px);
+      z-index: 600;
+      background: rgba(12, 17, 29, 0.92);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 8px 14px;
+      border-radius: 999px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      white-space: nowrap;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Glowing Traveler Dot */
+    .traveler-marker {
+      position: relative;
+      width: 28px;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .traveler-halo {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: var(--dot-color, #00f5ff);
+      opacity: 0.38;
+      filter: blur(4px);
+      animation: travelerPulse 1.3s ease-out infinite;
+    }
+
+    .traveler-core {
+      position: relative;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow:
+        0 0 8px #ffffff,
+        0 0 16px var(--dot-color, #00f5ff),
+        0 0 28px var(--dot-color, #00f5ff);
+    }
+
+    @keyframes travelerPulse {
+      0% { transform: scale(0.75); opacity: 0.55; }
+      70% { transform: scale(1.65); opacity: 0.08; }
+      100% { transform: scale(1.8); opacity: 0; }
+    }
+
+    /* City Labels */
+    .city-label-wrap {
+      pointer-events: none;
+    }
+
+    .city-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: rgba(6, 10, 18, 0.72);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #f8fafc;
+      font-family: 'Inter', sans-serif;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 3px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+      opacity: 0;
+      transform: translate(-50%, -135%) scale(0.85);
+      transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .city-pill.visible {
+      opacity: 1;
+      transform: translate(-50%, -135%) scale(1);
+    }
+
+    .city-pill-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 0 8px #ffffff;
+    }
+
+    #jsonFileInput {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <main class="stage-wrapper" aria-label="2026 Travel Timeline Animation">
+    <!-- Leaflet Satellite Map -->
+    <div id="map"></div>
+
+    <!-- Vignettes -->
+    <div class="vignette-top"></div>
+    <div class="vignette-bottom"></div>
+
+    <!-- Top Glassmorphic HUD -->
+    <header class="hud-top">
+      <div class="hud-top-row">
+        <span class="hud-title">2026 Travel Timeline</span>
+        <span id="hudDate" class="hud-date">SEP 30, 2026</span>
+      </div>
+      <div class="hud-distance-wrap">
+        <span id="hudDistance" class="hud-distance">0.0</span>
+        <span class="hud-unit">km</span>
+      </div>
+      <div class="progress-track">
+        <div id="progressFill" class="progress-fill"></div>
+      </div>
+    </header>
+
+    <!-- Status Toast -->
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <!-- Bottom Glassmorphic HUD -->
+    <footer class="hud-bottom">
+      <div class="region-pill">
+        <span id="regionDot" class="region-dot"></span>
+        <span id="regionName" class="region-name">Bhopal, MP</span>
+      </div>
+
+      <div class="controls-row">
+        <div class="controls-group">
+          <button id="replayBtn" class="hud-btn hud-btn-primary" type="button" title="Replay 30s Animation">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+              <path d="M3 3v5h5" />
+            </svg>
+            <span>Replay</span>
+          </button>
+
+          <button id="playPauseBtn" class="hud-btn hud-btn-icon" type="button" title="Pause / Play" aria-label="Pause or Play">
+            <svg id="pauseIcon" viewBox="0 0 24 24" fill="currentColor">
+              <rect x="6" y="4" width="4" height="16" rx="1.2" />
+              <rect x="14" y="4" width="4" height="16" rx="1.2" />
+            </svg>
+            <svg id="playIcon" viewBox="0 0 24 24" fill="currentColor" style="display:none;">
+              <path d="M7 4.8v14.4a1 1 0 0 0 1.52.85l11.2-7.2a1 1 0 0 0 0-1.7L8.52 3.95A1 1 0 0 0 7 4.8z" />
+            </svg>
+          </button>
+        </div>
+
+        <button id="loadJsonBtn" class="hud-btn" type="button" title="Load local Google Maps Timeline.json">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          <span>Load JSON</span>
+        </button>
+        <input id="jsonFileInput" type="file" accept=".json,application/json" />
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. PRIVACY ENGINE (250m Haversine Snap for Home & Work -> Bhopal Center)
+      // =========================================================================
+      const BHOPAL_CENTER = [23.2599, 77.4126];
+      const SENSITIVE_POINTS = [
+        [23.2311018, 77.4612774], // Home 1
+        [23.22989, 77.46064],     // Home 2
+        [23.2313525, 77.4437356]  // Work
+      ];
+      const PRIVACY_RADIUS_METERS = 250;
+
+      /**
+       * Computes Haversine distance in meters between two [lat, lng] coordinates.
+       */
+      function haversineMeters(lat1, lng1, lat2, lng2) {
+        const R = 6371000;
+        const toRad = (deg) => (deg * Math.PI) / 180;
+        const dLat = toRad(lat2 - lat1);
+        const dLng = toRad(lng2 - lng1);
+        const a =
+          Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+          Math.sin(dLng / 2) * Math.sin(dLng / 2);
+        return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      }
+
+      /**
+       * Snaps any coordinate within 250m of Home or Work to Bhopal City Center.
+       */
+      function snapPrivacy(lat, lng) {
+        for (let i = 0; i < SENSITIVE_POINTS.length; i++) {
+          const [sLat, sLng] = SENSITIVE_POINTS[i];
+          if (haversineMeters(lat, lng, sLat, sLng) <= PRIVACY_RADIUS_METERS) {
+            return [BHOPAL_CENTER[0], BHOPAL_CENTER[1]];
+          }
+        }
+        return [lat, lng];
+      }
+
+      // =========================================================================
+      // 2. EMBEDDED 2026 TRAVEL TIMELINE DATA (Sep 30 – Nov 4, 2026)
+      // =========================================================================
+      const NEON_PALETTE = [
+        '#00f5ff', '#39ff14', '#ff2a85', '#ffb800', '#bf5af2',
+        '#ff5e3a', '#00ffa3', '#38bdf8', '#ffee00', '#ff4d94'
+      ];
+
+      const EMBEDDED_LEGS = [
+        {
+          id: 1,
+          dateLabel: 'SEP 30 – OCT 11, 2026',
+          startDate: 'SEP 30, 2026',
+          endDate: 'OCT 11, 2026',
+          region: 'Bhopal, MP',
+          color: '#00f5ff',
+          targetZoom: 12.6,
+          coords: [
+            [23.2599, 77.4126], [23.2318, 77.4518], [23.2319, 77.4728],
+            [23.2371, 77.4410], [23.2325, 77.4311], [23.2328, 77.4302],
+            [23.2266, 77.4291], [23.2157, 77.4315], [23.2122, 77.4416],
+            [23.2287, 77.4664], [23.2599, 77.4126]
+          ]
+        },
+        {
+          id: 2,
+          dateLabel: 'OCT 12 – OCT 21, 2026',
+          startDate: 'OCT 12, 2026',
+          endDate: 'OCT 21, 2026',
+          region: 'Bhopal, MP',
+          color: '#39ff14',
+          targetZoom: 12.5,
+          coords: [
+            [23.2599, 77.4126], [23.2440, 77.4363], [23.2597, 77.4313],
+            [23.2667, 77.4132], [23.2504, 77.4310], [23.2249, 77.4550],
+            [23.1884, 77.4660], [23.2141, 77.4442], [23.2334, 77.4045],
+            [23.2314, 77.4230], [23.2599, 77.4126]
+          ]
+        },
+        {
+          id: 3,
+          dateLabel: 'OCT 23 – OCT 28, 2026',
+          startDate: 'OCT 23, 2026',
+          endDate: 'OCT 28, 2026',
+          region: 'Bhopal, MP',
+          color: '#ff2a85',
+          targetZoom: 12.2,
+          coords: [
+            [23.2599, 77.4126], [23.2223, 77.4381], [23.2150, 77.4424],
+            [23.2091, 77.4259], [23.1979, 77.4189], [23.2036, 77.4087],
+            [23.2074, 77.3926], [23.1702, 77.3738], [23.2089, 77.3929],
+            [23.1928, 77.4069], [23.1739, 77.4174], [23.1632, 77.4200],
+            [23.2004, 77.4228], [23.2163, 77.4425], [23.2392, 77.4720],
+            [23.2516, 77.4308], [23.2218, 77.4418], [23.2329, 77.4307],
+            [23.2599, 77.4126]
+          ]
+        },
+        {
+          id: 4,
+          dateLabel: 'OCT 30, 2026',
+          startDate: 'OCT 30, 2026',
+          endDate: 'OCT 30, 2026',
+          region: 'Bhopal → Jhansi (Train)',
+          color: '#ffb800',
+          targetZoom: 8.4,
+          coords: [
+            [23.2599, 77.4126], [23.2667, 77.4132], [23.5367, 77.8087],
+            [23.8777, 77.9566], [24.1928, 78.1933], [24.5084, 78.3606],
+            [24.8437, 78.4029], [25.1205, 78.3844], [25.2408, 78.4554],
+            [25.3417, 78.5013], [25.3865, 78.5231], [25.4250, 78.5511],
+            [25.4468, 78.5529], [25.4600, 78.5965]
+          ]
+        },
+        {
+          id: 5,
+          dateLabel: 'OCT 30 – NOV 02, 2026',
+          startDate: 'OCT 30, 2026',
+          endDate: 'NOV 02, 2026',
+          region: 'Jhansi & Orchha, UP/MP',
+          color: '#bf5af2',
+          targetZoom: 11.8,
+          coords: [
+            [25.4600, 78.5965], [25.4515, 78.6015], [25.4436, 78.5767],
+            [25.4552, 78.5387], [25.4580, 78.4936], [25.4598, 78.4626],
+            [25.4525, 78.4579], [25.4594, 78.4820], [25.4569, 78.5224],
+            [25.4456, 78.5905], [25.4600, 78.5965], [25.4486, 78.5688],
+            [25.4578, 78.6141], [25.4665, 78.5936], [25.4551, 78.6110],
+            [25.4444, 78.5535], [25.4599, 78.5963], [25.4255, 78.6301],
+            [25.4184, 78.6495], [25.3887, 78.6449], [25.3508, 78.6409]
+          ]
+        },
+        {
+          id: 6,
+          dateLabel: 'NOV 02 – NOV 03, 2026',
+          startDate: 'NOV 02, 2026',
+          endDate: 'NOV 03, 2026',
+          region: 'Jhansi → Bhopal (Train)',
+          color: '#ff5e3a',
+          targetZoom: 8.4,
+          coords: [
+            [25.3508, 78.6409], [25.3591, 78.5095], [25.2452, 78.4722],
+            [25.2403, 78.4542], [25.0983, 78.3929], [25.0035, 78.4290],
+            [24.9321, 78.4146], [24.8437, 78.4029], [24.8109, 78.3894],
+            [24.7008, 78.3994], [24.5084, 78.3606], [24.4329, 78.3303],
+            [24.3308, 78.2652], [24.1928, 78.1933], [24.1753, 78.1905],
+            [24.0773, 78.0832], [23.9298, 78.0222], [23.8777, 77.9566],
+            [23.8338, 77.9426], [23.7242, 77.8984], [23.5367, 77.8087],
+            [23.4690, 77.6901], [23.4495, 77.5965], [23.3726, 77.5453],
+            [23.3376, 77.4743], [23.2905, 77.4259], [23.2666, 77.4139]
+          ]
+        },
+        {
+          id: 7,
+          dateLabel: 'NOV 03, 2026',
+          startDate: 'NOV 03, 2026',
+          endDate: 'NOV 03, 2026',
+          region: 'Bhopal → Indore (Bus)',
+          color: '#00ffa3',
+          targetZoom: 8.8,
+          coords: [
+            [23.2653, 77.4049], [23.2677, 77.3898], [23.2711, 77.3357],
+            [23.2599, 77.2886], [23.2375, 77.2324], [23.2246, 77.1918],
+            [23.1880, 77.0811], [23.1768, 77.0341], [23.1262, 76.9129],
+            [23.0652, 76.8160], [23.0220, 76.7215], [23.0080, 76.5920],
+            [22.9845, 76.5179], [22.9682, 76.3928], [22.9787, 76.3543],
+            [22.9856, 76.2874], [22.9516, 76.2365], [22.9752, 76.1630],
+            [22.9717, 76.1077], [22.9654, 76.0848], [22.9285, 76.0454],
+            [22.9260, 76.0114], [22.9045, 75.9873], [22.8480, 75.9487],
+            [22.8145, 75.9239], [22.7948, 75.9088], [22.7501, 75.9036],
+            [22.7061, 75.9063], [22.7541, 75.8962]
+          ]
+        },
+        {
+          id: 8,
+          dateLabel: 'NOV 03 – NOV 04, 2026',
+          startDate: 'NOV 03, 2026',
+          endDate: 'NOV 04, 2026',
+          region: 'Indore, MP',
+          color: '#38bdf8',
+          targetZoom: 12.6,
+          coords: [
+            [22.7541, 75.8962], [22.7425, 75.8830], [22.7331, 75.8741],
+            [22.7197, 75.8583], [22.7164, 75.8493], [22.7197, 75.8576],
+            [22.7284, 75.8696], [22.7447, 75.8849], [22.7543, 75.8960],
+            [22.7523, 75.9208], [22.7463, 75.9354], [22.7508, 75.9335],
+            [22.7499, 75.9014], [22.7543, 75.8960], [22.7660, 75.8998],
+            [22.7688, 75.8916], [22.7616, 75.8884], [22.7525, 75.8909],
+            [22.7391, 75.8916], [22.7541, 75.8962]
+          ]
+        },
+        {
+          id: 9,
+          dateLabel: 'NOV 04, 2026',
+          startDate: 'NOV 04, 2026',
+          endDate: 'NOV 04, 2026',
+          region: 'Indore → Omkareshwar',
+          color: '#ffee00',
+          targetZoom: 9.5,
+          coords: [
+            [22.7544, 75.8963], [22.7338, 75.8750], [22.7175, 75.8690],
+            [22.7056, 75.9063], [22.6846, 75.8739], [22.6403, 75.8885],
+            [22.6151, 75.8878], [22.5530, 75.9073], [22.5309, 75.9068],
+            [22.4937, 75.9313], [22.4732, 75.9501], [22.4570, 75.9363],
+            [22.4406, 75.9567], [22.4179, 75.9806], [22.3984, 75.9731],
+            [22.3853, 75.9755], [22.3362, 75.9926], [22.3138, 75.9977],
+            [22.2758, 76.0240], [22.2553, 76.0365], [22.2334, 76.0477],
+            [22.2139, 76.0473], [22.2229, 76.0894], [22.2248, 76.1150],
+            [22.2371, 76.1302], [22.2454, 76.1511]
+          ]
+        },
+        {
+          id: 10,
+          dateLabel: 'NOV 04, 2026',
+          startDate: 'NOV 04, 2026',
+          endDate: 'NOV 04, 2026',
+          region: 'Omkareshwar → Indore',
+          color: '#ff4d94',
+          targetZoom: 9.5,
+          coords: [
+            [22.2428, 76.1481], [22.2138, 76.0483], [22.3172, 75.9958],
+            [22.3553, 75.9818], [22.3864, 75.9754], [22.4112, 75.9775],
+            [22.4188, 75.9810], [22.4332, 75.9669], [22.4360, 75.9591],
+            [22.6235, 75.8861]
+          ]
+        }
+      ];
+
+      const KEY_CITIES = [
+        { name: 'Bhopal',      coords: [23.2599, 77.4126], revealKm: 18 },
+        { name: 'Bina',        coords: [24.1850, 78.1900], revealKm: 28 },
+        { name: 'Jhansi',      coords: [25.4484, 78.5685], revealKm: 22 },
+        { name: 'Orchha',      coords: [25.3519, 78.6419], revealKm: 12 },
+        { name: 'Sehore',      coords: [23.2030, 77.0844], revealKm: 18 },
+        { name: 'Dewas',       coords: [22.9676, 76.0534], revealKm: 18 },
+        { name: 'Indore',      coords: [22.7196, 75.8577], revealKm: 20 },
+        { name: 'Omkareshwar', coords: [22.2454, 76.1511], revealKm: 14 }
+      ];
+
+      // =========================================================================
+      // 3. MAP INITIALIZATION (Leaflet + Esri World Imagery)
+      // =========================================================================
+      const map = L.map('map', {
+        center: BHOPAL_CENTER,
+        zoom: 12.5,
+        zoomControl: false,
+        attributionControl: false,
+        zoomSnap: 0.05,
+        zoomDelta: 0.5,
+        inertia: true
+      });
+
+      L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        {
+          maxZoom: 18,
+          minZoom: 4,
+          crossOrigin: true
+        }
+      ).addTo(map);
+
+      // =========================================================================
+      // 4. DOM REFERENCES & TOAST HELPER
+      // =========================================================================
+      const hudDateEl = document.getElementById('hudDate');
+      const hudDistanceEl = document.getElementById('hudDistance');
+      const progressFillEl = document.getElementById('progressFill');
+      const regionDotEl = document.getElementById('regionDot');
+      const regionNameEl = document.getElementById('regionName');
+      const replayBtn = document.getElementById('replayBtn');
+      const playPauseBtn = document.getElementById('playPauseBtn');
+      const pauseIcon = document.getElementById('pauseIcon');
+      const playIcon = document.getElementById('playIcon');
+      const loadJsonBtn = document.getElementById('loadJsonBtn');
+      const jsonFileInput = document.getElementById('jsonFileInput');
+      const toastEl = document.getElementById('toast');
+
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2800);
+      }
+
+      // =========================================================================
+      // 5. TIMELINE ENGINE & ANIMATION STATE
+      // =========================================================================
+      const TRAVEL_DURATION = 26.0; // seconds for route playback
+      const TOTAL_DURATION = 30.0;  // seconds including 4s final zoom-out
+
+      let processedLegs = [];
+      let allBounds = null;
+      let legPolylines = [];
+      let cityMarkers = [];
+      let travelerMarker = null;
+
+      let animFrameId = null;
+      let isPaused = false;
+      let elapsedSec = 0;
+      let lastTimestamp = null;
+      let overviewTriggered = false;
+
+      // Damped camera state
+      let camLat = BHOPAL_CENTER[0];
+      let camLng = BHOPAL_CENTER[1];
+      let camZoom = 12.5;
+
+      /**
+       * Prepares legs: applies snapPrivacy, computes segment distances,
+       * and assigns balanced playback time windows over 26 seconds.
+       */
+      function prepareLegs(rawLegs) {
+        const prepared = [];
+        const allPts = [];
+
+        rawLegs.forEach((leg, idx) => {
+          const snappedCoords = [];
+          for (let i = 0; i < leg.coords.length; i++) {
+            const [lat, lng] = snapPrivacy(leg.coords[i][0], leg.coords[i][1]);
+            // Avoid duplicate consecutive points
+            if (
+              snappedCoords.length === 0 ||
+              haversineMeters(
+                snappedCoords[snappedCoords.length - 1][0],
+                snappedCoords[snappedCoords.length - 1][1],
+                lat,
+                lng
+              ) > 5
+            ) {
+              snappedCoords.push([lat, lng]);
+              allPts.push([lat, lng]);
+            }
+          }
+
+          if (snappedCoords.length < 2) return;
+
+          // Compute cumulative distance along this leg in km
+          const cumDistKm = [0];
+          let legDistKm = 0;
+          for (let i = 1; i < snappedCoords.length; i++) {
+            const dKm =
+              haversineMeters(
+                snappedCoords[i - 1][0],
+                snappedCoords[i - 1][1],
+                snappedCoords[i][0],
+                snappedCoords[i][1]
+              ) / 1000;
+            legDistKm += dKm;
+            cumDistKm.push(legDistKm);
+          }
+
+          // Balanced visual weight so city loops aren't too fast and highway legs aren't too slow
+          const visualWeight = 0.9 + Math.sqrt(Math.max(legDistKm, 1)) * 0.22;
+
+          prepared.push({
+            id: leg.id || idx + 1,
+            dateLabel: leg.dateLabel || leg.startDate || '2026',
+            region: leg.region || `Leg ${idx + 1}`,
+            color: leg.color || NEON_PALETTE[idx % NEON_PALETTE.length],
+            targetZoom: leg.targetZoom || (legDistKm > 55 ? 8.6 : 12.4),
+            coords: snappedCoords,
+            cumDistKm,
+            totalDistKm: legDistKm,
+            visualWeight
+          });
+        });
+
+        // Normalize time windows across 26 seconds
+        const totalWeight = prepared.reduce((acc, l) => acc + l.visualWeight, 0) || 1;
+        let tCursor = 0;
+        let distCursor = 0;
+
+        prepared.forEach((leg) => {
+          const duration = (leg.visualWeight / totalWeight) * TRAVEL_DURATION;
+          leg.startTime = tCursor;
+          leg.endTime = tCursor + duration;
+          leg.duration = duration;
+          leg.distBeforeKm = distCursor;
+          tCursor += duration;
+          distCursor += leg.totalDistKm;
+        });
+
+        allBounds = allPts.length > 0 ? L.latLngBounds(allPts) : L.latLngBounds([BHOPAL_CENTER, BHOPAL_CENTER]);
+        return prepared;
+      }
+
+      /**
+       * Clears previous map layers and initializes fresh polylines, city markers, and traveler dot.
+       */
+      function setupMapLayers() {
+        // Clear old polylines
+        legPolylines.forEach((pair) => {
+          map.removeLayer(pair.glow);
+          map.removeLayer(pair.core);
+        });
+        legPolylines = [];
+
+        // Clear old city markers
+        cityMarkers.forEach((c) => map.removeLayer(c.marker));
+        cityMarkers = [];
+
+        // Clear old traveler dot
+        if (travelerMarker) {
+          map.removeLayer(travelerMarker);
+          travelerMarker = null;
+        }
+
+        // Create two synced polylines per leg (outer glow + crisp inner core)
+        processedLegs.forEach((leg) => {
+          const glow = L.polyline([], {
+            color: leg.color,
+            weight: 9,
+            opacity: 0.32,
+            lineCap: 'round',
+            lineJoin: 'round',
+            interactive: false
+          }).addTo(map);
+
+          const core = L.polyline([], {
+            color: leg.color,
+            weight: 3,
+            opacity: 0.98,
+            lineCap: 'round',
+            lineJoin: 'round',
+            interactive: false
+          }).addTo(map);
+
+          // Apply CSS neon drop-shadow to the SVG path once rendered
+          if (glow._path) {
+            glow._path.style.filter = `drop-shadow(0 0 8px ${leg.color})`;
+          }
+
+          legPolylines.push({ glow, core, completed: false });
+        });
+
+        // Create clean city labels
+        KEY_CITIES.forEach((city) => {
+          const icon = L.divIcon({
+            className: 'city-label-wrap',
+            html: `<div class="city-pill"><span class="city-pill-dot"></span><span>${city.name}</span></div>`,
+            iconSize: [0, 0],
+            iconAnchor: [0, 0]
+          });
+          const marker = L.marker(city.coords, { icon, interactive: false, zIndexOffset: 300 }).addTo(map);
+          cityMarkers.push({
+            ...city,
+            marker,
+            revealed: false
+          });
+        });
+
+        // Create single continuous glowing traveler dot
+        const startPt = processedLegs[0]?.coords[0] || BHOPAL_CENTER;
+        const startColor = processedLegs[0]?.color || '#00f5ff';
+        const dotIcon = L.divIcon({
+          className: '',
+          html: `<div class="traveler-marker" style="--dot-color: ${startColor};"><div class="traveler-halo"></div><div class="traveler-core"></div></div>`,
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
+        });
+
+        travelerMarker = L.marker(startPt, {
+          icon: dotIcon,
+          interactive: false,
+          zIndexOffset: 1000
+        }).addTo(map);
+      }
+
+      /**
+       * Interpolates a point along a leg given local progress [0..1].
+       * Returns { lat, lng, partialCoords, distKm }.
+       */
+      function sampleLeg(leg, progress) {
+        const clamped = Math.max(0, Math.min(1, progress));
+        const targetDist = clamped * leg.totalDistKm;
+
+        if (clamped <= 0) {
+          return {
+            lat: leg.coords[0][0],
+            lng: leg.coords[0][1],
+            partialCoords: [leg.coords[0]],
+            distKm: 0
+          };
+        }
+        if (clamped >= 1) {
+          const last = leg.coords[leg.coords.length - 1];
+          return {
+            lat: last[0],
+            lng: last[1],
+            partialCoords: leg.coords,
+            distKm: leg.totalDistKm
+          };
+        }
+
+        // Find active segment
+        let segIdx = 0;
+        for (let i = 1; i < leg.cumDistKm.length; i++) {
+          if (leg.cumDistKm[i] >= targetDist) {
+            segIdx = i - 1;
+            break;
+          }
+        }
+
+        const segStartDist = leg.cumDistKm[segIdx];
+        const segEndDist = leg.cumDistKm[segIdx + 1];
+        const segLen = Math.max(segEndDist - segStartDist, 1e-6);
+        const t = (targetDist - segStartDist) / segLen;
+
+        const p0 = leg.coords[segIdx];
+        const p1 = leg.coords[segIdx + 1];
+        const lat = p0[0] + (p1[0] - p0[0]) * t;
+        const lng = p0[1] + (p1[1] - p0[1]) * t;
+
+        const partialCoords = leg.coords.slice(0, segIdx + 1);
+        partialCoords.push([lat, lng]);
+
+        return { lat, lng, partialCoords, distKm: targetDist };
+      }
+
+      /**
+       * Updates active accent color across HUD and traveler dot.
+       */
+      function setActiveAccent(color) {
+        document.documentElement.style.setProperty('--active-accent', color);
+        if (travelerMarker) {
+          const el = travelerMarker.getElement();
+          if (el) {
+            const inner = el.querySelector('.traveler-marker');
+            if (inner) inner.style.setProperty('--dot-color', color);
+          }
+        }
+      }
+
+      /**
+       * Reveals city labels as the traveler approaches them (or all on overview).
+       */
+      function updateCityLabels(lat, lng, revealAll = false) {
+        cityMarkers.forEach((city) => {
+          if (city.revealed) return;
+          const distKm = haversineMeters(lat, lng, city.coords[0], city.coords[1]) / 1000;
+          if (revealAll || distKm <= city.revealKm) {
+            city.revealed = true;
+            const el = city.marker.getElement();
+            if (el) {
+              const pill = el.querySelector('.city-pill');
+              if (pill) pill.classList.add('visible');
+            }
+          }
+        });
+      }
+
+      /**
+       * Main 60fps animation loop.
+       */
+      function tick(timestamp) {
+        if (lastTimestamp === null) lastTimestamp = timestamp;
+        const dt = Math.min((timestamp - lastTimestamp) / 1000, 0.1);
+        lastTimestamp = timestamp;
+
+        if (!isPaused) {
+          elapsedSec += dt;
+        }
+
+        const clampedElapsed = Math.min(elapsedSec, TOTAL_DURATION);
+        progressFillEl.style.width = `${(clampedElapsed / TOTAL_DURATION) * 100}%`;
+
+        if (elapsedSec <= TRAVEL_DURATION) {
+          // Find current active leg
+          let activeIdx = processedLegs.length - 1;
+          for (let i = 0; i < processedLegs.length; i++) {
+            if (elapsedSec <= processedLegs[i].endTime) {
+              activeIdx = i;
+              break;
+            }
+          }
+
+          // Mark previous legs complete
+          for (let i = 0; i < activeIdx; i++) {
+            if (!legPolylines[i].completed) {
+              legPolylines[i].glow.setLatLngs(processedLegs[i].coords);
+              legPolylines[i].core.setLatLngs(processedLegs[i].coords);
+              legPolylines[i].completed = true;
+            }
+          }
+
+          const leg = processedLegs[activeIdx];
+          const localProgress = (elapsedSec - leg.startTime) / Math.max(leg.duration, 0.001);
+          const sample = sampleLeg(leg, localProgress);
+
+          // Update active leg polylines
+          legPolylines[activeIdx].glow.setLatLngs(sample.partialCoords);
+          legPolylines[activeIdx].core.setLatLngs(sample.partialCoords);
+
+          // Update traveler dot
+          travelerMarker.setLatLng([sample.lat, sample.lng]);
+          setActiveAccent(leg.color);
+
+          // Update HUD
+          const cumulativeKm = leg.distBeforeKm + sample.distKm;
+          hudDistanceEl.textContent = cumulativeKm.toFixed(1);
+          hudDateEl.textContent = leg.dateLabel;
+          regionNameEl.textContent = leg.region;
+
+          // Reveal nearby city labels
+          updateCityLabels(sample.lat, sample.lng, false);
+
+          // Smooth damped camera follow (no jitter)
+          const posLerp = 1 - Math.exp(-4.8 * dt);
+          const zoomLerp = 1 - Math.exp(-2.6 * dt);
+          camLat += (sample.lat - camLat) * posLerp;
+          camLng += (sample.lng - camLng) * posLerp;
+          camZoom += (leg.targetZoom - camZoom) * zoomLerp;
+
+          map.setView([camLat, camLng], camZoom, { animate: false });
+        } else if (!overviewTriggered) {
+          // Final 4-second zoom-out (seconds 26–30)
+          overviewTriggered = true;
+
+          // Ensure all legs are fully drawn
+          processedLegs.forEach((leg, i) => {
+            if (!legPolylines[i].completed) {
+              legPolylines[i].glow.setLatLngs(leg.coords);
+              legPolylines[i].core.setLatLngs(leg.coords);
+              legPolylines[i].completed = true;
+            }
+          });
+
+          const totalKm = processedLegs.reduce((sum, l) => sum + l.totalDistKm, 0);
+          hudDistanceEl.textContent = totalKm.toFixed(1);
+          hudDateEl.textContent = 'SEP 30 – NOV 04, 2026';
+          regionNameEl.textContent = 'Central India • All Routes';
+          setActiveAccent('#00f5ff');
+
+          // Reveal all city labels
+          updateCityLabels(BHOPAL_CENTER[0], BHOPAL_CENTER[1], true);
+
+          // Smoothly fly out to show the entire neon network
+          map.flyToBounds(allBounds, {
+            paddingTopLeft: [28, 148],
+            paddingBottomRight: [28, 132],
+            duration: 3.4,
+            easeLinearity: 0.25
+          });
+        }
+
+        if (elapsedSec < TOTAL_DURATION) {
+          animFrameId = requestAnimationFrame(tick);
+        } else {
+          animFrameId = null;
+        }
+      }
+
+      /**
+       * Starts or restarts the 30-second animation from 0.
+       */
+      function startAnimation(legsData) {
+        if (animFrameId) {
+          cancelAnimationFrame(animFrameId);
+          animFrameId = null;
+        }
+
+        processedLegs = prepareLegs(legsData);
+        if (processedLegs.length === 0) {
+          showToast('No valid route coordinates found.');
+          return;
+        }
+
+        setupMapLayers();
+
+        // Reset state
+        elapsedSec = 0;
+        lastTimestamp = null;
+        overviewTriggered = false;
+        isPaused = false;
+        updatePlayPauseUI();
+
+        const firstPt = processedLegs[0].coords[0];
+        camLat = firstPt[0];
+        camLng = firstPt[1];
+        camZoom = processedLegs[0].targetZoom;
+
+        map.stop();
+        map.setView([camLat, camLng], camZoom, { animate: false });
+
+        animFrameId = requestAnimationFrame(tick);
+      }
+
+      function updatePlayPauseUI() {
+        pauseIcon.style.display = isPaused ? 'none' : 'block';
+        playIcon.style.display = isPaused ? 'block' : 'none';
+      }
+
+      // =========================================================================
+      // 6. DYNAMIC GOOGLE MAPS TIMELINE.JSON PARSER (In-Browser)
+      // =========================================================================
+      function parseLatLngString(str) {
+        if (typeof str !== 'string') return null;
+        const cleaned = str.replace(/°/g, '').split(',');
+        if (cleaned.length < 2) return null;
+        const lat = parseFloat(cleaned[0].trim());
+        const lng = parseFloat(cleaned[1].trim());
+        if (Number.isNaN(lat) || Number.isNaN(lng)) return null;
+        return [lat, lng];
+      }
+
+      function formatShortDate(isoStr) {
+        if (!isoStr) return '2026';
+        const d = new Date(isoStr);
+        if (Number.isNaN(d.getTime())) return '2026';
+        return d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }).toUpperCase();
+      }
+
+      function parseGoogleTimelineJSON(json) {
+        const segments = Array.isArray(json.semanticSegments) ? json.semanticSegments : [];
+        if (segments.length === 0) return [];
+
+        // Extract chronological points with timestamps
+        const rawPoints = [];
+        segments.forEach((seg) => {
+          const segTime = seg.startTime || seg.endTime || '';
+          if (Array.isArray(seg.timelinePath)) {
+            seg.timelinePath.forEach((tp) => {
+              const pt = parseLatLngString(tp.point);
+              if (pt) rawPoints.push({ coords: pt, time: tp.time || segTime });
+            });
+          } else if (seg.activity) {
+            const s = parseLatLngString(seg.activity.start?.latLng);
+            const e = parseLatLngString(seg.activity.end?.latLng);
+            if (s) rawPoints.push({ coords: s, time: seg.startTime });
+            if (e) rawPoints.push({ coords: e, time: seg.endTime || seg.startTime });
+          } else if (seg.visit?.topCandidate?.placeLocation?.latLng) {
+            const v = parseLatLngString(seg.visit.topCandidate.placeLocation.latLng);
+            if (v) rawPoints.push({ coords: v, time: seg.startTime });
+          }
+        });
+
+        if (rawPoints.length < 2) return [];
+
+        // Group into up to ~10-12 balanced legs by time gaps (> 12h) or chunking
+        const legs = [];
+        let currentCoords = [rawPoints[0].coords];
+        let legStartTime = rawPoints[0].time;
+        let legEndTime = rawPoints[0].time;
+
+        for (let i = 1; i < rawPoints.length; i++) {
+          const prevT = new Date(rawPoints[i - 1].time).getTime();
+          const currT = new Date(rawPoints[i].time).getTime();
+          const gapHours = (!Number.isNaN(prevT) && !Number.isNaN(currT)) ? (currT - prevT) / 3600000 : 0;
+
+          if (gapHours > 18 && currentCoords.length >= 2) {
+            const dStart = formatShortDate(legStartTime);
+            const dEnd = formatShortDate(legEndTime);
+            legs.push({
+              dateLabel: dStart === dEnd ? dStart : `${dStart} – ${dEnd}`,
+              region: `Trip Leg ${legs.length + 1}`,
+              color: NEON_PALETTE[legs.length % NEON_PALETTE.length],
+              coords: currentCoords
+            });
+            currentCoords = [rawPoints[i].coords];
+            legStartTime = rawPoints[i].time;
+          } else {
+            currentCoords.push(rawPoints[i].coords);
+          }
+          legEndTime = rawPoints[i].time;
+        }
+
+        if (currentCoords.length >= 2) {
+          const dStart = formatShortDate(legStartTime);
+          const dEnd = formatShortDate(legEndTime);
+          legs.push({
+            dateLabel: dStart === dEnd ? dStart : `${dStart} – ${dEnd}`,
+            region: `Trip Leg ${legs.length + 1}`,
+            color: NEON_PALETTE[legs.length % NEON_PALETTE.length],
+            coords: currentCoords
+          });
+        }
+
+        return legs;
+      }
+
+      // =========================================================================
+      // 7. CONTROLS & EVENT LISTENERS
+      // =========================================================================
+      let activeDataset = EMBEDDED_LEGS;
+
+      replayBtn.addEventListener('click', () => {
+        startAnimation(activeDataset);
+      });
+
+      playPauseBtn.addEventListener('click', () => {
+        if (elapsedSec >= TOTAL_DURATION) {
+          startAnimation(activeDataset);
+          return;
+        }
+        isPaused = !isPaused;
+        updatePlayPauseUI();
+        if (!isPaused) {
+          lastTimestamp = null;
+          if (!animFrameId) animFrameId = requestAnimationFrame(tick);
+        }
+      });
+
+      loadJsonBtn.addEventListener('click', () => {
+        jsonFileInput.value = '';
+        jsonFileInput.click();
+      });
+
+      jsonFileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            const customLegs = parseGoogleTimelineJSON(parsed);
+            if (customLegs.length === 0) {
+              showToast('Could not find semanticSegments in JSON.');
+              return;
+            }
+            activeDataset = customLegs;
+            showToast(`Loaded ${customLegs.length} legs with 250m privacy snap`);
+            startAnimation(activeDataset);
+          } catch (err) {
+            showToast('Invalid JSON file.');
+          }
+        };
+        reader.readAsText(file);
+      });
+
+      // Handle viewport resize cleanly
+      window.addEventListener('resize', () => {
+        map.invalidateSize();
+      });
+
+      // Auto-start the 30-second animation on load
+      window.addEventListener('load', () => {
+        map.invalidateSize();
+        startAnimation(activeDataset);
+      });
+    })();
+  </script>
+</body>
+</html>
